@@ -11,7 +11,7 @@ DAYS=1
 #   SQLITE_EXCLUDE       Ausschlussmuster (Shell-Glob), durch Doppelpunkt getrennt
 SQLITE_SEARCH_PATHS="${SQLITE_SEARCH_PATHS:-/opt/containers}"
 SQLITE_MAXDEPTH="${SQLITE_MAXDEPTH:-6}"
-SQLITE_EXCLUDE="${SQLITE_EXCLUDE:-*/backup/*:*/.git/*:*/node_modules/*:*/duplicati/config/backup/*:*/duplicati/config/backup *:*/duplicati/config/[A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z].sqlite}"
+SQLITE_EXCLUDE="${SQLITE_EXCLUDE:-*/backup/*:*/.git/*:*/node_modules/*:*/duplicati/config/backup/*:*/duplicati/config/backup *:*/duplicati/config/[A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z].sqlite:*/duplicati/data/config/backup/*:*/duplicati/data/config/backup *:*/duplicati/data/config/[A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z][A-Z].sqlite:*/tools/netdata/data/*}"
 # Backup-Ordner liegt immer im selben Verzeichnis wie dieses Skript (Unterordner "backup")
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKUPDIR="$SCRIPT_DIR/backup"
