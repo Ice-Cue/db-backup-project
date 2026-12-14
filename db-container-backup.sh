@@ -233,8 +233,30 @@ fi
 if [ ! -d $BACKUPDIR ]; then
     mkdir -p $BACKUPDIR
 fi
+# Liste aller laufenden Container als "name:image".
+# Wichtig: nicht "docker ps --format {{.Image}}" verwenden. Wird ein Tag (z. B. mysql:8.4) neu gezogen,
+# zeigt docker ps für Container, die noch das alte Image nutzen, nur die Image-ID (z. B. ee241324a55f)
+# statt "mysql:8.4" – die Typ-Erkennung per grep schlägt dann fehl und der Container wird still
+# übersprungen. .Config.Image enthält dagegen immer den Namen aus der Compose-Datei.
+CONTAINER_LISTE=$(docker ps -q | xargs -r docker inspect --format '{{.Name}}:{{.Config.Image}}' | sed 's|^/||')
+# Warnung: Container, die dem Namen nach eine Datenbank sind, deren Image aber keinem unterstützten
+# Typ zugeordnet wird, würden still übersprungen. Da die Cron-Ausgabe meist nach /dev/null geht,
+# landet die Warnung zusätzlich im Syslog (logger) und in der Datei $BACKUPDIR/WARNUNG-nicht-gesichert.txt
+# (wird beim nächsten Lauf ohne Befund wieder entfernt).
+WARNDATEI="$BACKUPDIR/WARNUNG-nicht-gesichert.txt"
+UNERKANNT=$(echo "$CONTAINER_LISTE" | grep -i -E '^[^:]*(db|sql|maria|mongo|postgres)[^:]*:' \
+    | grep -v -i -E ':.*(mysql|mariadb|postgres|mongo|sqlite|bitwardenrs)')
+if [ -n "$UNERKANNT" ]; then
+    {
+        echo "$(date '+%Y-%m-%d %H:%M') Diese Container sehen nach Datenbank aus, ihr Typ wurde aber nicht erkannt; sie werden NICHT gesichert:"
+        echo "$UNERKANNT" | sed 's/^/  /'
+    } | tee "$WARNDATEI" >&2
+    logger -t db-container-backup "WARNUNG: nicht erkannte DB-Container werden nicht gesichert: $(echo "$UNERKANNT" | tr '\n' ' ')" 2>/dev/null || true
+else
+    rm -f "$WARNDATEI"
+fi
 # Backup für MySQL/MariaDB-Container
-CONTAINER=$(docker ps --format '{{.Names}}:{{.Image}}' | grep 'mysql\|mariadb' | cut -d":" -f1)
+CONTAINER=$(echo "$CONTAINER_LISTE" | grep 'mysql\|mariadb' | cut -d":" -f1)
 [ -n "$CONTAINER" ] && echo "Erstelle Backup für MySQL/MariaDB-Container: $CONTAINER"
 for i in $CONTAINER; do
     # Deckt sowohl alte (MYSQL_*) als auch neue (MARIADB_*) Variablennamen ab
@@ -281,7 +303,7 @@ for i in $CONTAINER; do
     fi
 done
 # Backup für PostgreSQL-Container
-PG_CONTAINER=$(docker ps --format '{{.Names}}:{{.Image}}' | grep 'postgres' | cut -d":" -f1)
+PG_CONTAINER=$(echo "$CONTAINER_LISTE" | grep 'postgres' | cut -d":" -f1)
 [ -n "$PG_CONTAINER" ] && echo "Erstelle Backup für PostgreSQL-Container: $PG_CONTAINER"
 for i in $PG_CONTAINER; do
     POSTGRES_DB=$(docker exec "$i" env | grep -E '^POSTGRES_DB=' | head -n1 | cut -d"=" -f2-)
@@ -326,7 +348,7 @@ for i in $PG_CONTAINER; do
     fi
 done
 # Backup für MongoDB-Container
-MONGO_CONTAINER=$(docker ps --format '{{.Names}}:{{.Image}}' | grep 'mongo' | cut -d":" -f1)
+MONGO_CONTAINER=$(echo "$CONTAINER_LISTE" | grep 'mongo' | cut -d":" -f1)
 [ -n "$MONGO_CONTAINER" ] && echo "Erstelle Backup für MongoDB-Container: $MONGO_CONTAINER"
 for i in $MONGO_CONTAINER; do
     CONTAINER_BACKUP_DIR="$BACKUPDIR/$i"
@@ -337,7 +359,7 @@ for i in $MONGO_CONTAINER; do
     find "$CONTAINER_BACKUP_DIR" -name "*.gz" -daystart -mtime +$DAYS -delete
 done
 # Backup für SQLite3-Container
-SQLITE_CONTAINERS=$(docker ps --format '{{.Names}}:{{.Image}}' | grep 'sqlite' | cut -d":" -f1)
+SQLITE_CONTAINERS=$(echo "$CONTAINER_LISTE" | grep 'sqlite' | cut -d":" -f1)
 [ -n "$SQLITE_CONTAINERS" ] && echo "Erstelle Backup für SQLite3-Container: $SQLITE_CONTAINERS"
 for i in $SQLITE_CONTAINERS; do
     SQLITE_BACKUP_DIR="$BACKUPDIR/$i"
@@ -349,7 +371,7 @@ for i in $SQLITE_CONTAINERS; do
     find "$SQLITE_BACKUP_DIR" -name "*.gz" -daystart -mtime +$DAYS -delete
 done
 # Backup für Bitwarden-Container
-BITWARDEN_CONTAINERS=$(docker ps --format '{{.Names}}:{{.Image}}' | grep 'bitwardenrs' | cut -d":" -f1)
+BITWARDEN_CONTAINERS=$(echo "$CONTAINER_LISTE" | grep 'bitwardenrs' | cut -d":" -f1)
 [ -n "$BITWARDEN_CONTAINERS" ] && echo "Erstelle Backup für Bitwarden-Container: $BITWARDEN_CONTAINERS"
 for i in $BITWARDEN_CONTAINERS; do
     BITWARDEN_BACKUP_DIR="$BACKUPDIR/$i"

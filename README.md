@@ -46,3 +46,9 @@ Der Backup-Ordner liegt immer im Unterordner `backup/` neben dem Skript, je Cont
 (`backup/<containername>/<dbname-oder-all-databases>-JJJJMMDDHHMM.sql.gz`). Schlägt ein Dump fehl, liegt daneben eine
 `.err.log`-Datei mit der Fehlermeldung. Aufbewahrung: Dateien älter als `DAYS` Tage (Standard 1, oben im Skript) werden
 nach jedem erfolgreichen Dump gelöscht.
+
+Die Erkennung des Datenbanktyps läuft über das Image aus der Compose-Datei (`docker inspect … .Config.Image`), damit
+Container mit einem inzwischen neu gezogenen Image-Tag nicht herausfallen. Sieht ein Container dem Namen nach wie eine
+Datenbank aus (`db`, `sql`, `maria`, `mongo`, `postgres`), wird sein Typ aber nicht erkannt, schreibt das Skript eine
+Warnung nach stderr, ins Syslog (`journalctl -t db-container-backup`) und in `backup/WARNUNG-nicht-gesichert.txt`.
+Die Datei verschwindet beim nächsten Lauf ohne Befund wieder.
